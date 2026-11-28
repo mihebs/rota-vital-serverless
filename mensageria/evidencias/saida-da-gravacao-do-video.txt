@@ -1,0 +1,93 @@
+Rota Vital - mensageria: fila compativel com Amazon SQS (ElasticMQ local)
+1 produtor, consumidores que geram a guia de transporte de cada requisicao
+
+==================================================================
+>>> 0) Subindo a fila (ElasticMQ no Docker) e criando a fila 'guias'
+==================================================================
+container elasticmq  Up 13 minutes  0.0.0.0:9324->9324/tcp, [::]:9324->9324/tcp
+
+$ aws sqs create-queue --queue-name guias --attributes VisibilityTimeout=15 --endpoint-url http://localhost:9324
+    VisibilityTimeout = 15 s
+
+==================================================================
+>>> 1) UM consumidor + produtor (20 pedidos validos + 1 invalido)
+==================================================================
+
+$ python consumidor.py      # em segundo plano
+consumidor no ar, PID 7352
+
+$ python produtor.py
+7352 guia G-R-001 H-Recife
+7352 guia G-R-002 H-Recife
+7352 guia G-R-003 H-Recife
+21 mensagens enviadas
+    (aguardando ~35 s para a mensagem invalida reaparecer...)
+7352 guia G-R-004 H-Recife
+7352 guia G-R-005 H-Recife
+7352 guia G-R-006 H-Recife
+7352 guia G-R-007 H-Recife
+7352 guia G-R-008 H-Recife
+7352 guia G-R-009 H-Recife
+7352 guia G-R-010 H-Recife
+7352 guia G-R-011 H-Recife
+7352 guia G-R-012 H-Recife
+7352 guia G-R-013 H-Recife
+7352 guia G-R-014 H-Recife
+7352 guia G-R-015 H-Recife
+7352 guia G-R-016 H-Recife
+7352 guia G-R-017 H-Recife
+7352 guia G-R-018 H-Recife
+7352 guia G-R-019 H-Recife
+7352 guia G-R-020 H-Recife
+17:43:54 7352 falhou; volta para a fila: mensagem sem requisicaoId {'ApproximateReceiveCount': '1'}
+17:44:09 7352 falhou; volta para a fila: mensagem sem requisicaoId {'ApproximateReceiveCount': '2'}
+17:44:24 7352 falhou; volta para a fila: mensagem sem requisicaoId {'ApproximateReceiveCount': '3'}
+
+-> As 20 guias foram geradas. A invalida nao foi apagada: a cada ~15 s (visibility timeout)
+   ela volta para a fila e o ApproximateReceiveCount aumenta.
+
+==================================================================
+>>> 2) DOIS consumidores + produtor
+==================================================================
+
+$ python consumidor.py      # consumidor A
+
+$ python consumidor.py      # consumidor B
+consumidor no ar, PID 2788
+consumidor no ar, PID 15748
+
+$ python produtor.py
+2788 guia G-R-001 H-Recife
+2788 guia G-R-003 H-Recife
+15748 guia G-R-002 H-Recife
+15748 guia G-R-004 H-Recife
+21 mensagens enviadas
+2788 guia G-R-005 H-Recife
+2788 guia G-R-007 H-Recife
+2788 guia G-R-009 H-Recife
+2788 guia G-R-011 H-Recife
+2788 guia G-R-013 H-Recife
+2788 guia G-R-015 H-Recife
+2788 guia G-R-017 H-Recife
+2788 guia G-R-019 H-Recife
+17:44:46 2788 falhou; volta para a fila: mensagem sem requisicaoId {'ApproximateReceiveCount': '1'}
+15748 guia G-R-006 H-Recife
+15748 guia G-R-008 H-Recife
+15748 guia G-R-010 H-Recife
+15748 guia G-R-012 H-Recife
+15748 guia G-R-014 H-Recife
+15748 guia G-R-016 H-Recife
+15748 guia G-R-018 H-Recife
+15748 guia G-R-020 H-Recife
+
+Resumo - guias geradas por PID:
+    PID 15748: 10 mensagens
+    PID 2788: 10 mensagens
+
+Guias de cada consumidor, na ordem em que cada um processou:
+    PID 2788: 001 003 005 007 009 011 013 015 017 019
+    PID 15748: 002 004 006 008 010 012 014 016 018 020
+
+==================================================================
+>>> Fim da demonstracao
+==================================================================
